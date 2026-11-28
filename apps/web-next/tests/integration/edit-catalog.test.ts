@@ -814,4 +814,250 @@ describe("an admin editing the catalog, from the action down to the database", (
       });
     });
   });
+
+  describe("deleting a song", () => {
+    const countOf = async (sql: string, params: unknown[]) =>
+      Number((await one<{ n: string }>(sql, params)).n);
+
+    it("should delete the song and every link to it, and keep the artists, productions, and other songs", async () => {
+      session.userId = al;
+      const artist = await insertArtist("Zz Doomed Artist");
+      const guest = await insertArtist("Zz Doomed Guest");
+      const song = await insertSong("Zz Doomed Song", artist);
+      const original = await insertSong("Zz Doomed Original", guest);
+      const cover = await insertSong("Zz Doomed Cover", guest);
+      const production = await insertProduction(
+        "Zz Doomed Film",
+        1995,
+        filmType,
+      );
+      await insertNote(song, "Going, going.");
+      await pool.query(
+        `insert into song_lists.song_metadata
+           (song_id, status, details_matched_by, artwork_matched_by, fetched_at, created_by, updated_by)
+         values ($1, 'matched', 'manual', 'manual', now(), $2, $2)`,
+        [song, al],
+      );
+      for (const [table, columns, values] of [
+        ["song_featured_artists", "song_id, artist_id", [song, guest]],
+        ["song_productions", "song_id, production_id", [song, production]],
+        ["song_advocates", "song_id, user_id", [song, cliff]],
+        ["list_songs", "list_id, song_id", [listA, song]],
+        ["song_covers", "song_id, original_song_id", [song, original]],
+        ["song_covers", "song_id, original_song_id", [cover, song]],
+      ] as const) {
+        await pool.query(
+          `insert into song_lists.${table} (${columns}, created_by, updated_by) values ($1, $2, $3, $3)`,
+          [...values, al],
+        );
+      }
+
+      const actual = await editSong.deleteSong(song);
+
+      expect(actual).toEqual({ status: "deleted" });
+      for (const table of [
+        "songs where id",
+        "song_notes where song_id",
+        "song_metadata where song_id",
+        "song_search where song_id",
+        "song_featured_artists where song_id",
+        "song_productions where song_id",
+        "song_advocates where song_id",
+        "list_songs where song_id",
+        "song_covers where song_id = $1 or original_song_id",
+      ]) {
+        expect(
+          await countOf(`select count(*) n from song_lists.${table} = $1`, [
+            song,
+          ]),
+          table,
+        ).toBe(0);
+      }
+      expect(
+        await countOf(
+          "select count(*) n from song_lists.songs where id = any($1)",
+          [[original, cover]],
+        ),
+      ).toBe(2);
+      expect(
+        await countOf(
+          "select count(*) n from song_lists.artists where id = any($1)",
+          [[artist, guest]],
+        ),
+      ).toBe(2);
+      expect(
+        await countOf(
+          "select count(*) n from song_lists.productions where id = $1",
+          [production],
+        ),
+      ).toBe(1);
+    });
+
+    it("should say so when the song isn't there", async () => {
+      session.userId = al;
+
+      expect(await editSong.deleteSong(999_999)).toEqual({
+        status: "error",
+        message: "That song couldn't be found.",
+      });
+    });
+
+    it.each([
+      ["a manager", () => cliff],
+      ["someone signed out", () => null],
+    ])(
+      "should refuse %s, and keep the song, artist, and production",
+      async (_who, who) => {
+        session.userId = who();
+        const artist = await insertArtist("Zz Kept Artist");
+        const song = await insertSong("Zz Kept Song", artist);
+        const production = await insertProduction(
+          "Zz Kept Film",
+          1996,
+          filmType,
+        );
+
+        expect(await editSong.deleteSong(song)).toMatchObject({
+          status: "error",
+        });
+        expect(await editArtist.deleteArtist(artist)).toMatchObject({
+          status: "error",
+        });
+        expect(await editProduction.deleteProduction(production)).toMatchObject(
+          { status: "error" },
+        );
+        expect(
+          await countOf(
+            "select count(*) n from song_lists.songs where id = $1",
+            [song],
+          ),
+        ).toBe(1);
+        expect(
+          await countOf(
+            "select count(*) n from song_lists.artists where id = $1",
+            [artist],
+          ),
+        ).toBe(1);
+        expect(
+          await countOf(
+            "select count(*) n from song_lists.productions where id = $1",
+            [production],
+          ),
+        ).toBe(1);
+      },
+    );
+  });
+
+  describe("deleting an artist", () => {
+    const exists = async (artist: number) =>
+      (await all("select 1 from song_lists.artists where id = $1", [artist]))
+        .length === 1;
+
+    it("should refuse while the artist still has songs of their own", async () => {
+      session.userId = al;
+      const artist = await insertArtist("Zz Busy Artist");
+      await insertSong("Zz Busy Song", artist);
+      await insertSong("Zz Busy Song Two", artist);
+
+      expect(await editArtist.deleteArtist(artist)).toEqual({
+        status: "error",
+        message:
+          "This artist still has 2 songs. Delete them, or give them another artist, first.",
+      });
+      expect(await exists(artist)).toBe(true);
+    });
+
+    it("should refuse while the artist is featured on a song", async () => {
+      session.userId = al;
+      const artist = await insertArtist("Zz Guest Artist");
+      const song = await insertSong(
+        "Zz Guest Song",
+        await insertArtist("Zz Host"),
+      );
+      await pool.query(
+        "insert into song_lists.song_featured_artists (song_id, artist_id, created_by, updated_by) values ($1, $2, $3, $3)",
+        [song, artist, al],
+      );
+
+      expect(await editArtist.deleteArtist(artist)).toEqual({
+        status: "error",
+        message:
+          "This artist is still featured on 1 song. Take them off those songs first.",
+      });
+      expect(await exists(artist)).toBe(true);
+    });
+
+    it("should delete an artist left with no songs, such as after their only song is deleted", async () => {
+      session.userId = al;
+      const artist = await insertArtist("Zz Lonely Artist");
+      const song = await insertSong("Zz Lonely Song", artist);
+      await editSong.deleteSong(song);
+
+      expect(await editArtist.deleteArtist(artist)).toEqual({
+        status: "deleted",
+      });
+      expect(await exists(artist)).toBe(false);
+    });
+
+    it("should say so when the artist isn't there", async () => {
+      session.userId = al;
+
+      expect(await editArtist.deleteArtist(999_999)).toEqual({
+        status: "error",
+        message: "That artist couldn't be found.",
+      });
+    });
+  });
+
+  describe("deleting a production", () => {
+    const exists = async (production: number) =>
+      (
+        await all("select 1 from song_lists.productions where id = $1", [
+          production,
+        ])
+      ).length === 1;
+
+    it("should refuse while a song is still linked to it", async () => {
+      session.userId = al;
+      const production = await insertProduction("Zz Busy Film", 1997, filmType);
+      const song = await insertSong(
+        "Zz Film Song",
+        await insertArtist("Zz Film Band"),
+      );
+      await pool.query(
+        "insert into song_lists.song_productions (song_id, production_id, created_by, updated_by) values ($1, $2, $3, $3)",
+        [song, production, al],
+      );
+
+      expect(await editProduction.deleteProduction(production)).toEqual({
+        status: "error",
+        message:
+          "This production is still linked to 1 song. Take it off those songs first.",
+      });
+      expect(await exists(production)).toBe(true);
+    });
+
+    it("should delete a production no song is linked to", async () => {
+      session.userId = al;
+      const production = await insertProduction(
+        "Zz Empty Film",
+        1998,
+        filmType,
+      );
+
+      expect(await editProduction.deleteProduction(production)).toEqual({
+        status: "deleted",
+      });
+      expect(await exists(production)).toBe(false);
+    });
+
+    it("should say so when the production isn't there", async () => {
+      session.userId = al;
+
+      expect(await editProduction.deleteProduction(999_999)).toEqual({
+        status: "error",
+        message: "That production couldn't be found.",
+      });
+    });
+  });
 });

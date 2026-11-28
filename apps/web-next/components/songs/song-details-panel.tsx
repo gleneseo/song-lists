@@ -9,6 +9,7 @@ import { SongDetailsView } from "@/components/songs/song-details-view";
 import { SongNoteForm } from "@/components/songs/song-note-form";
 import { SongEditForm } from "@/components/songs/song-edit-form";
 import { EditButton } from "@/components/edit-button";
+import { useLeaveDeleted } from "@/components/use-leave-deleted";
 import type { SongDetails } from "@/lib/songs/song-details";
 
 /**
@@ -29,6 +30,7 @@ function SongDetailsPanel({
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const leaveDeleted = useLeaveDeleted();
   const [viewingArt, setViewingArt] = useState(false);
   const wasViewingArt = useRef(false);
   const artworkUrl = details.metadata?.artworkUrl ?? null;
@@ -67,6 +69,7 @@ function SongDetailsPanel({
           setEditing(false);
           router.refresh();
         }}
+        onDeleted={leaveDeleted}
       />
     );
   }

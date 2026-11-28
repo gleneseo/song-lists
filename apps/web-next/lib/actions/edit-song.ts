@@ -1,7 +1,8 @@
 "use server";
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import { schema } from "@song-lists/db";
+import type { DeleteResult } from "@/lib/actions/delete-result";
 import { getAdminUserId } from "@/lib/auth/admin";
 import { db } from "@/lib/queries/client";
 import {
@@ -356,5 +357,70 @@ async function syncLinks<Target extends string | number>({
   }
 }
 
-export { loadSongForEdit, updateSong };
+/**
+ * Deletes a song and everything that hangs off it: its notes, album details,
+ * featured artists, productions, advocates, and its place on every list. A
+ * cover link goes either way -- the songs this one covers, and the songs that
+ * cover it -- but those other songs stay. So do the song's artist and
+ * productions, even when this was their only song. Admins only; all of it
+ * happens in one transaction.
+ */
+async function deleteSong(songId: number): Promise<DeleteResult> {
+  if (!(await getAdminUserId())) {
+    return { status: "error", message: "Only admins can delete songs." };
+  }
+
+  try {
+    return await db.transaction(async (tx) => {
+      const [song] = await tx
+        .select({ id: schema.songs.id })
+        .from(schema.songs)
+        .where(eq(schema.songs.id, songId))
+        .for("update");
+
+      if (!song) {
+        return { status: "error", message: "That song couldn't be found." };
+      }
+
+      await tx
+        .delete(schema.songNotes)
+        .where(eq(schema.songNotes.songId, songId));
+      await tx
+        .delete(schema.songMetadata)
+        .where(eq(schema.songMetadata.songId, songId));
+      await tx
+        .delete(schema.songFeaturedArtists)
+        .where(eq(schema.songFeaturedArtists.songId, songId));
+      await tx
+        .delete(schema.songProductions)
+        .where(eq(schema.songProductions.songId, songId));
+      await tx
+        .delete(schema.songAdvocates)
+        .where(eq(schema.songAdvocates.songId, songId));
+      await tx
+        .delete(schema.listSongs)
+        .where(eq(schema.listSongs.songId, songId));
+      await tx
+        .delete(schema.songCovers)
+        .where(
+          or(
+            eq(schema.songCovers.songId, songId),
+            eq(schema.songCovers.originalSongId, songId),
+          ),
+        );
+      // The song's search row goes with it (ON DELETE CASCADE).
+      await tx.delete(schema.songs).where(eq(schema.songs.id, songId));
+
+      return { status: "deleted" };
+    });
+  } catch (error) {
+    return {
+      status: "error",
+      message:
+        error instanceof Error ? error.message : "Failed to delete the song.",
+    };
+  }
+}
+
+export { deleteSong, loadSongForEdit, updateSong };
 export type { LoadSongForEditResult, UpdateSongInput, UpdateSongResult };

@@ -1,23 +1,37 @@
 "use client";
 
 import { useState, type SubmitEvent } from "react";
-import { updateArtist } from "@/lib/actions/edit-artist";
+import { deleteArtist, updateArtist } from "@/lib/actions/edit-artist";
+import { artistDeleteBlocker } from "@/lib/artists/delete-blocker";
+import { DeleteSection } from "@/components/delete-section";
 import { ENTITY_HEADING_ID } from "@/components/entity-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-/** The admin form for an artist's own fields -- currently just the name. */
+/**
+ * The admin form for an artist's own fields -- currently just the name --
+ * and for deleting an artist who has no songs left.
+ */
 function ArtistEditForm({
   artistId,
   initialName,
+  songCount,
+  featuredOnCount,
   onCancel,
   onSaved,
+  onDeleted,
 }: {
   artistId: number;
   initialName: string;
+  /** How many songs are the artist's own, as the page shows them. */
+  songCount: number;
+  /** How many songs the artist is featured on, as the page shows them. */
+  featuredOnCount: number;
   onCancel: () => void;
   onSaved: () => void;
+  /** Once the artist is deleted, since there's nothing left to show. */
+  onDeleted: () => void;
 }) {
   const [name, setName] = useState(initialName);
   const [error, setError] = useState("");
@@ -83,6 +97,17 @@ function ArtistEditForm({
           required
         />
       </div>
+
+      <DeleteSection
+        title="Delete artist"
+        description="This artist has no songs left."
+        blockedReason={artistDeleteBlocker(songCount, featuredOnCount)}
+        disabled={saving}
+        deleteIt={() => deleteArtist(artistId)}
+        onDeleted={onDeleted}
+        onPendingChange={setSaving}
+        fallbackError="Failed to delete the artist."
+      />
 
       <div className="flex justify-end gap-2 border-t border-border pt-4">
         <Button

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArtistDetailsView } from "@/components/artists/artist-details-view";
 import { ArtistEditForm } from "@/components/artists/artist-edit-form";
 import { EditButton } from "@/components/edit-button";
+import { useLeaveDeleted } from "@/components/use-leave-deleted";
 import type { ArtistDetails } from "@/lib/artists/artist-details";
 
 /**
@@ -23,17 +24,21 @@ function ArtistDetailsPanel({
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const leaveDeleted = useLeaveDeleted();
 
   if (editing) {
     return (
       <ArtistEditForm
         artistId={details.id}
         initialName={details.name}
+        songCount={details.songs.length}
+        featuredOnCount={details.featuredOn.length}
         onCancel={() => setEditing(false)}
         onSaved={() => {
           setEditing(false);
           router.refresh();
         }}
+        onDeleted={leaveDeleted}
       />
     );
   }

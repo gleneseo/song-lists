@@ -32,6 +32,19 @@ const styleWarning = (page: Page) =>
 const similarSongWarning = (page: Page) =>
   page.getByRole("alert").filter({ hasText: "may already be here" });
 
+const lookUpButton = (page: Page): Locator =>
+  page.getByRole("button", { name: /^Look up album details|^Looking up/ });
+
+/**
+ * Looks the song up, and waits for the answer: the rest of the form only
+ * opens up once a lookup has come back.
+ */
+async function lookUp(page: Page): Promise<void> {
+  await lookUpButton(page).click();
+  await expect(submit(page)).toBeVisible();
+  await expect(lookUpButton(page)).toHaveText("Look up album details");
+}
+
 async function startNewSong(page: Page): Promise<void> {
   await page.goto("/songs/new");
   await expect(artistField(page)).toBeVisible();
@@ -51,6 +64,7 @@ test.describe("adding a song", () => {
     await create(artistField(page), artist);
     await expect(page.getByText("A new artist will be created.")).toBeVisible();
     await titleField(page).fill(title);
+    await lookUp(page);
     await page
       .getByLabel("Note (optional)")
       .fill("Added by the acceptance tests.");
@@ -98,6 +112,7 @@ test.describe("adding a song", () => {
     await startNewSong(page);
     await create(artistField(page), artist);
     await titleField(page).fill(title);
+    await lookUp(page);
     await submit(page).click();
     await expect(
       page.getByText(`“${title}” by ${artist} was added successfully.`),
@@ -129,6 +144,7 @@ test.describe("adding a song", () => {
       0,
     );
     await titleField(page).fill(title);
+    await lookUp(page);
     await submit(page).click();
 
     await expect(
@@ -154,6 +170,7 @@ test.describe("adding a song", () => {
 
     await create(artistField(page), artist);
     await titleField(page).fill(title);
+    await lookUp(page);
     await choose(
       section(page, "Featured artists").getByPlaceholder("Search artists…"),
       "Cowboy Junkies",
@@ -216,6 +233,7 @@ test.describe("adding a song", () => {
 
     await create(artistField(page), freshName("Band"));
     await titleField(page).fill(freshName("Song"));
+    await lookUp(page);
     await create(
       section(page, "Cover").getByPlaceholder("Search songs…"),
       original,
@@ -244,6 +262,9 @@ test.describe("adding a song", () => {
   }) => {
     const page = await as("admin");
     await startNewSong(page);
+    await create(artistField(page), freshName("Band"));
+    await titleField(page).fill(freshName("Song"));
+    await lookUp(page);
     const featured = section(page, "Featured artists");
 
     await choose(
@@ -266,6 +287,7 @@ test.describe("adding a song", () => {
     await startNewSong(page);
     await create(artistField(page), artist);
     await titleField(page).fill(freshName("Song"));
+    await lookUp(page);
 
     await page.getByRole("checkbox", { name: "The Master List" }).uncheck();
     await submit(page).click();
@@ -280,6 +302,7 @@ test.describe("after a song is added", () => {
     await startNewSong(page);
     await create(artistField(page), freshName("Band"));
     await titleField(page).fill(freshName("Song"));
+    await lookUp(page);
     await submit(page).click();
     await expect(page.getByText(/was added successfully/)).toBeVisible();
 
@@ -287,6 +310,12 @@ test.describe("after a song is added", () => {
 
     await expect(titleField(page)).toHaveValue("");
     await expect(artistField(page)).toHaveValue("");
+    // A fresh form waits for a fresh lookup.
+    await expect(submit(page)).toHaveCount(0);
+    await expect(page.getByLabel("Note (optional)")).toHaveCount(0);
+    await create(artistField(page), freshName("Band"));
+    await titleField(page).fill(freshName("Song"));
+    await lookUp(page);
     await expect(
       page.getByRole("checkbox", { name: "The Master List" }),
     ).toBeChecked();
@@ -297,6 +326,7 @@ test.describe("after a song is added", () => {
     await startNewSong(page);
     await create(artistField(page), freshName("Band"));
     await titleField(page).fill(freshName("Song"));
+    await lookUp(page);
     await submit(page).click();
     await expect(page.getByText(/was added successfully/)).toBeVisible();
 
@@ -310,8 +340,11 @@ test.describe("when it can't be added yet", () => {
   test("without an artist, it says so", async ({ as }) => {
     const page = await as("admin");
     await startNewSong(page);
+    await create(artistField(page), freshName("Band"));
     await titleField(page).fill(freshName("Song"));
+    await lookUp(page);
 
+    await artistField(page).fill("");
     await submit(page).click();
 
     await expect(page.getByText("Artist is required.")).toBeVisible();
@@ -321,7 +354,10 @@ test.describe("when it can't be added yet", () => {
     const page = await as("admin");
     await startNewSong(page);
     await create(artistField(page), freshName("Band"));
+    await titleField(page).fill(freshName("Song"));
+    await lookUp(page);
 
+    await titleField(page).fill("");
     await submit(page).click();
 
     await expect(titleField(page)).toHaveJSProperty(
@@ -339,6 +375,7 @@ test.describe("when it can't be added yet", () => {
     await choose(artistField(page), "Joey Bada", /Joey Bada\$\$/);
 
     await titleField(page).fill("paper trail$");
+    await lookUp(page);
 
     await expect(page.getByText(/already exists/)).toBeVisible();
     await expect(submit(page)).toBeDisabled();
@@ -352,6 +389,7 @@ test.describe("when it can't be added yet", () => {
     await choose(artistField(page), "Joey Bada", /Joey Bada\$\$/);
 
     await titleField(page).fill("Paper Trails");
+    await lookUp(page);
 
     await expect(similarSongWarning(page)).toBeVisible();
     await expect(similarSongWarning(page)).toContainText(
@@ -367,6 +405,7 @@ test.describe("when it can't be added yet", () => {
     await startNewSong(page);
     await choose(artistField(page), "Joey Bada", /Joey Bada\$\$/);
     await titleField(page).fill("Paper Trails");
+    await lookUp(page);
     await page.getByLabel("Note (optional)").fill("Half a thought");
     await page.evaluate(() => {
       (window as unknown as { stillHere: boolean }).stillHere = true;
@@ -423,6 +462,7 @@ test.describe("when it can't be added yet", () => {
     await choose(artistField(page), "Beck", "Beck");
 
     await titleField(page).fill("Paper Trail$");
+    await lookUp(page);
     await page.waitForTimeout(1000);
 
     await expect(page.getByText(/already exists|Did you mean/)).toHaveCount(0);
@@ -440,6 +480,7 @@ test.describe("our house style for names", () => {
     await startNewSong(page);
     await create(artistField(page), artist);
     await titleField(page).fill(`the whole thing is ${word.toLowerCase()}`);
+    await lookUp(page);
 
     await submit(page).click();
 
@@ -469,6 +510,7 @@ test.describe("our house style for names", () => {
     await create(artistField(page), freshName("Band"));
 
     await titleField(page).fill("the whole Thing is bullshit Vs. mOnEy, kid");
+    await lookUp(page);
     await submit(page).click();
 
     await expect(page.getByRole("button", { name: /Change to/ })).toContainText(
@@ -482,6 +524,7 @@ test.describe("our house style for names", () => {
     await startNewSong(page);
     await create(artistField(page), `zz uat the ${word.toLowerCase()} band`);
     await titleField(page).fill(`a ${word.toLowerCase()} song`);
+    await lookUp(page);
 
     await submit(page).click();
     await expect(
@@ -503,6 +546,7 @@ test.describe("our house style for names", () => {
     await startNewSong(page);
     await create(artistField(page), stylized);
     await titleField(page).fill(title);
+    await lookUp(page);
 
     await submit(page).click();
     await expect(styleWarning(page)).toBeVisible();
@@ -524,6 +568,7 @@ test.describe("our house style for names", () => {
     await startNewSong(page);
     await create(artistField(page), stylized);
     await titleField(page).fill("lowercase title here");
+    await lookUp(page);
 
     await submit(page).click();
     await page
@@ -543,6 +588,7 @@ test.describe("our house style for names", () => {
     await startNewSong(page);
     await choose(artistField(page), "Joey Bada", /Joey Bada\$\$/);
     await titleField(page).fill(freshName("Song"));
+    await lookUp(page);
 
     await submit(page).click();
 
@@ -583,6 +629,7 @@ test.describe("starting over", () => {
     await expect(artistField(page)).toBeVisible();
     await choose(artistField(page), "Joey Bada", /Joey Bada\$\$/);
     await titleField(page).fill("Something half typed");
+    await lookUp(page);
     await page.getByLabel("Note (optional)").fill("Half a thought");
 
     await page.getByRole("button", { name: "Cancel" }).click();
@@ -592,13 +639,16 @@ test.describe("starting over", () => {
     await expect(artistField(page)).toBeVisible();
     await expect(artistField(page)).toHaveValue("");
     await expect(titleField(page)).toHaveValue("");
+    // Back to waiting for a lookup, with the rest of the form put away.
+    await expect(page.getByLabel("Note (optional)")).toHaveCount(0);
+    await choose(artistField(page), "Joey Bada", /Joey Bada\$\$/);
+    await titleField(page).fill(freshName("Song"));
+    await lookUp(page);
     await expect(page.getByLabel("Note (optional)")).toHaveValue("");
   });
 });
 
-const detailsSection = (page: Page): Locator => section(page, "Album details");
-const lookUpButton = (page: Page): Locator =>
-  page.getByRole("button", { name: /^Look up album details|^Looking up/ });
+const detailsSection = (page: Page): Locator => section(page, "Song");
 const albumField = (page: Page): Locator =>
   detailsSection(page).getByLabel("Album", { exact: true });
 const yearField = (page: Page): Locator =>
@@ -627,6 +677,98 @@ async function savedDetails(title: string) {
   });
 }
 
+test.describe("looking the song up comes first", () => {
+  test("until it's looked up, only the artist and title are asked for", async ({
+    as,
+  }) => {
+    const page = await as("user");
+    await startNewSong(page);
+
+    await expect(artistField(page)).toBeVisible();
+    await expect(titleField(page)).toBeVisible();
+    await expect(lookUpButton(page)).toBeVisible();
+    await expect(albumField(page)).toHaveCount(0);
+    await expect(page.getByLabel("Note (optional)")).toHaveCount(0);
+    for (const heading of [
+      "Notes",
+      "Featured artists",
+      "Production",
+      "Cover",
+      "Lists",
+      "Advocates",
+      "Bio",
+    ]) {
+      await expect(
+        page.getByRole("heading", { name: heading, level: 2, exact: true }),
+        heading,
+      ).toHaveCount(0);
+    }
+    await expect(submit(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+  });
+
+  test("the rest of the form opens up once the lookup is back, and stays open", async ({
+    as,
+  }) => {
+    const page = await as("user");
+    const title = freshName("Song");
+    await startNewSong(page);
+    await create(artistField(page), freshName("Band"));
+    await titleField(page).fill(title);
+
+    await lookUp(page);
+
+    await expect(albumField(page)).toHaveValue(`Stub Album for ${title}`);
+    await expect(page.getByLabel("Note (optional)")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Advocates", level: 2, exact: true }),
+    ).toBeVisible();
+    await expect(submit(page)).toBeEnabled();
+
+    // Changing the title afterwards doesn't put the form away again.
+    await titleField(page).fill(freshName("Song"));
+    await expect(page.getByLabel("Note (optional)")).toBeVisible();
+    await expect(submit(page)).toBeEnabled();
+  });
+
+  test("a lookup that finds nothing still opens up the rest of the form", async ({
+    as,
+  }) => {
+    const page = await as("user");
+    await startNewSong(page);
+    await create(artistField(page), freshName("Band"));
+    await titleField(page).fill(freshName("Nothing Found Song"));
+
+    await lookUp(page);
+
+    await expect(page.getByText(/Nothing matched/)).toBeVisible();
+    await expect(albumField(page)).toBeEnabled();
+    await expect(page.getByLabel("Note (optional)")).toBeVisible();
+  });
+
+  test("pressing Enter before the lookup doesn't add the song", async ({
+    as,
+  }) => {
+    const page = await as("admin");
+    const title = freshName("Song");
+    await startNewSong(page);
+    await create(artistField(page), freshName("Band"));
+    await titleField(page).fill(title);
+
+    await titleField(page).press("Enter");
+    await page.waitForTimeout(500);
+
+    await expect(page.getByText(/was added successfully/)).toHaveCount(0);
+    await withDatabase(async (pool) => {
+      const { rowCount } = await pool.query(
+        "select 1 from song_lists.songs where title = $1",
+        [title],
+      );
+      expect(rowCount).toBe(0);
+    });
+  });
+});
+
 test.describe("looking up album details while adding a song", () => {
   test("everyone who can add a song is offered the lookup", async ({ as }) => {
     for (const role of ["admin", "manager", "user"] as const) {
@@ -646,6 +788,7 @@ test.describe("looking up album details while adding a song", () => {
     await startNewSong(page);
     await create(artistField(page), freshName("Band"));
     await titleField(page).fill(title);
+    await lookUp(page);
 
     await lookUpButton(page).click();
 
@@ -696,8 +839,9 @@ test.describe("looking up album details while adding a song", () => {
     await expect(
       page.getByText(/Looking up album details on iTunes and MusicBrainz/),
     ).toBeVisible();
-    await expect(submit(page)).toBeDisabled();
-    await expect(albumField(page)).toBeDisabled();
+    // The first time, the rest of the form waits for the answer.
+    await expect(submit(page)).toHaveCount(0);
+    await expect(albumField(page)).toHaveCount(0);
 
     await expect(
       page.getByText(
@@ -740,6 +884,7 @@ test.describe("looking up album details while adding a song", () => {
     await startNewSong(page);
     await create(artistField(page), freshName("Band"));
     await titleField(page).fill(title);
+    await lookUp(page);
     await albumField(page).fill("A Local Album");
 
     await coverField(page).fill("/somewhere/else.jpg");
@@ -782,14 +927,15 @@ test.describe("looking up album details while adding a song", () => {
     ]);
   });
 
-  test("details typed in by hand are saved without a lookup", async ({
+  test("details typed in by hand are saved when the lookup finds nothing", async ({
     as,
   }) => {
     const page = await as("admin");
-    const title = freshName("Song");
+    const title = freshName("Nothing Found Song");
     await startNewSong(page);
     await create(artistField(page), freshName("Band"));
     await titleField(page).fill(title);
+    await lookUp(page);
 
     await albumField(page).fill("Typed By Hand");
     await yearField(page).fill("1977");
@@ -811,10 +957,11 @@ test.describe("looking up album details while adding a song", () => {
     as,
   }) => {
     const page = await as("admin");
-    const title = freshName("Song");
+    const title = freshName("Nothing Found Song");
     await startNewSong(page);
     await create(artistField(page), freshName("Band"));
     await titleField(page).fill(title);
+    await lookUp(page);
     await submit(page).click();
 
     await expect(page.getByText(/was added successfully/)).toBeVisible();
@@ -850,7 +997,10 @@ test.describe("looking up album details while adding a song", () => {
       page.getByRole("alert").filter({ hasText: "The lookup didn't work" }),
     ).toBeVisible();
     await expect(lookUpButton(page)).toBeEnabled();
+    // It was tried, so the rest of the form opens up to be filled in by hand.
     await expect(submit(page)).toBeEnabled();
+    await expect(albumField(page)).toBeEnabled();
+    await expect(page.getByLabel("Note (optional)")).toBeVisible();
   });
 
   test("details that don't check out are refused, and the song is not added", async ({
@@ -861,6 +1011,7 @@ test.describe("looking up album details while adding a song", () => {
     await startNewSong(page);
     await create(artistField(page), freshName("Band"));
     await titleField(page).fill(title);
+    await lookUp(page);
     await albumField(page).fill("Some Album");
     await yearField(page).fill("19");
 
@@ -882,11 +1033,19 @@ test.describe("keeping the form short", () => {
   const groupBox = (page: Page, name: string) =>
     page.getByRole("group", { name, exact: true });
 
+  /** Opens the form all the way, which takes a lookup. */
+  async function openWholeForm(page: Page): Promise<void> {
+    await startNewSong(page);
+    await create(artistField(page), freshName("Band"));
+    await titleField(page).fill(freshName("Song"));
+    await lookUp(page);
+  }
+
   test("the lists box shows about three at a time and scrolls for the rest, with the Master List ticked", async ({
     as,
   }) => {
     const page = await as("admin");
-    await startNewSong(page);
+    await openWholeForm(page);
     const lists = groupBox(page, "Add this song to");
 
     const size = await lists.evaluate((element) => ({
@@ -911,7 +1070,7 @@ test.describe("keeping the form short", () => {
     as,
   }) => {
     const page = await as("admin");
-    await startNewSong(page);
+    await openWholeForm(page);
     const advocates = groupBox(page, "Additional advocates");
     const names = advocates.locator("label");
 
@@ -933,7 +1092,7 @@ test.describe("keeping the form short", () => {
     as,
   }) => {
     const page = await as("admin");
-    await startNewSong(page);
+    await openWholeForm(page);
 
     const [album, year, cover] = await Promise.all([
       albumField(page).boundingBox(),

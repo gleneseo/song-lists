@@ -95,6 +95,8 @@ function AddSongForm({
 
   const [details, setDetails] = useState(EMPTY_SONG_DETAILS);
   const [lookingUp, setLookingUp] = useState(false);
+  // The rest of the form waits for the first lookup, so it's always tried first.
+  const [lookedUp, setLookedUp] = useState(false);
 
   const [duplicateCheck, setDuplicateCheck] =
     useState<DuplicateCheckResult | null>(null);
@@ -158,6 +160,7 @@ function AddSongForm({
     setListIds(lists[0] ? [lists[0].id] : []);
     setAdvocateIds([]);
     setDetails(EMPTY_SONG_DETAILS);
+    setLookedUp(false);
     setDuplicateCheck(null);
     setStyleIssues([]);
     setStyleOverrides([]);
@@ -232,6 +235,11 @@ function AddSongForm({
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+
+    // Enter in a field can still send the form before the lookup has run.
+    if (!lookedUp) {
+      return;
+    }
 
     if (!artist) {
       setError("Artist is required.");
@@ -424,15 +432,13 @@ function AddSongForm({
             disabled={submitting}
           />
         )}
-      </section>
-
-      <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Album details</h2>
-        <p className="text-sm text-muted-foreground">
-          Look the song up to fill in its album, year, and cover art, then
-          correct anything before adding it. Left blank, they&rsquo;re looked up
-          automatically once the song is added.
-        </p>
+        {!lookedUp && (
+          <p className="text-sm text-muted-foreground">
+            Start with the artist and title, then look the song up: its album,
+            year, and cover art are filled in for you, and the rest of the form
+            opens up so you can correct anything before adding it.
+          </p>
+        )}
         <SongDetailsFields
           idPrefix="song-details"
           title={title}
@@ -441,108 +447,114 @@ function AddSongForm({
           onChange={setDetails}
           onBusyChange={setLookingUp}
           onUseTitle={setTitle}
+          hideFieldsUntilLookedUp
+          onLookedUp={() => setLookedUp(true)}
         />
       </section>
 
-      <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Notes</h2>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="song-note">Note (optional)</Label>
-          <Textarea
-            id="song-note"
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-          />
-          <p className="text-xs text-muted-foreground">
-            Your name and the date and time are added after it. More notes can
-            be added later.
-          </p>
-        </div>
-      </section>
+      {lookedUp && (
+        <>
+          <section className="flex flex-col gap-4">
+            <h2 className="text-lg font-semibold">Notes</h2>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="song-note">Note (optional)</Label>
+              <Textarea
+                id="song-note"
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Your name and the date and time are added after it. More notes
+                can be added later.
+              </p>
+            </div>
+          </section>
 
-      <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Featured artists</h2>
-        <CreatableCombobox
-          label="Featured artists"
-          placeholder="Search artists…"
-          search={searchArtistOptions}
-          values={featuredArtists}
-          onChange={setFeaturedArtists}
-        />
-      </section>
+          <section className="flex flex-col gap-4">
+            <h2 className="text-lg font-semibold">Featured artists</h2>
+            <CreatableCombobox
+              label="Featured artists"
+              placeholder="Search artists…"
+              search={searchArtistOptions}
+              values={featuredArtists}
+              onChange={setFeaturedArtists}
+            />
+          </section>
 
-      <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Production</h2>
-        <ProductionField
-          productionTypes={productionTypes}
-          choice={productionChoice}
-          onChoiceChange={setProductionChoice}
-          releaseYear={releaseYear}
-          onReleaseYearChange={setReleaseYear}
-          typeId={typeId}
-          onTypeIdChange={setTypeId}
-        />
-      </section>
+          <section className="flex flex-col gap-4">
+            <h2 className="text-lg font-semibold">Production</h2>
+            <ProductionField
+              productionTypes={productionTypes}
+              choice={productionChoice}
+              onChoiceChange={setProductionChoice}
+              releaseYear={releaseYear}
+              onReleaseYearChange={setReleaseYear}
+              typeId={typeId}
+              onTypeIdChange={setTypeId}
+            />
+          </section>
 
-      <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Cover</h2>
-        <CoverField
-          choice={coverChoice}
-          onChoiceChange={(choice) => {
-            setCoverChoice(choice);
-            if (choice?.kind === "new") {
-              setCoverNewTitle(choice.name);
-            }
-          }}
-          newArtist={coverNewArtist}
-          onNewArtistChange={setCoverNewArtist}
-          newTitle={coverNewTitle}
-          onNewTitleChange={setCoverNewTitle}
-        />
-      </section>
+          <section className="flex flex-col gap-4">
+            <h2 className="text-lg font-semibold">Cover</h2>
+            <CoverField
+              choice={coverChoice}
+              onChoiceChange={(choice) => {
+                setCoverChoice(choice);
+                if (choice?.kind === "new") {
+                  setCoverNewTitle(choice.name);
+                }
+              }}
+              newArtist={coverNewArtist}
+              onNewArtistChange={setCoverNewArtist}
+              newTitle={coverNewTitle}
+              onNewTitleChange={setCoverNewTitle}
+            />
+          </section>
 
-      <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Lists</h2>
-        <CheckboxList
-          label="Add this song to"
-          options={lists}
-          selectedIds={listIds}
-          onChange={setListIds}
-          maxRows={3}
-        />
-      </section>
+          <section className="flex flex-col gap-4">
+            <h2 className="text-lg font-semibold">Lists</h2>
+            <CheckboxList
+              label="Add this song to"
+              options={lists}
+              selectedIds={listIds}
+              onChange={setListIds}
+              maxRows={3}
+            />
+          </section>
 
-      <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Advocates</h2>
-        <p className="text-sm text-muted-foreground">
-          You&rsquo;re automatically an advocate for this song. Pick anyone else
-          who should be too.
-        </p>
-        <CheckboxList
-          label="Additional advocates"
-          options={advocateCandidates}
-          selectedIds={advocateIds}
-          onChange={setAdvocateIds}
-          layout="tiles"
-          maxRows={3}
-        />
-      </section>
+          <section className="flex flex-col gap-4">
+            <h2 className="text-lg font-semibold">Advocates</h2>
+            <p className="text-sm text-muted-foreground">
+              You&rsquo;re automatically an advocate for this song. Pick anyone
+              else who should be too.
+            </p>
+            <CheckboxList
+              label="Additional advocates"
+              options={advocateCandidates}
+              selectedIds={advocateIds}
+              onChange={setAdvocateIds}
+              layout="tiles"
+              maxRows={3}
+            />
+          </section>
 
-      <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Bio</h2>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="song-bio">Bio (optional)</Label>
-          <Textarea
-            id="song-bio"
-            value={bio}
-            onChange={(event) => setBio(event.target.value)}
-          />
-          <p className="text-xs text-muted-foreground">
-            What the song is about, if you have the story. Most songs
-            don&rsquo;t need one.
-          </p>
-        </div>
-      </section>
+          <section className="flex flex-col gap-4">
+            <h2 className="text-lg font-semibold">Bio</h2>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="song-bio">Bio (optional)</Label>
+              <Textarea
+                id="song-bio"
+                value={bio}
+                onChange={(event) => setBio(event.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                What the song is about, if you have the story. Most songs
+                don&rsquo;t need one.
+              </p>
+            </div>
+          </section>
+        </>
+      )}
 
       {styleIssues.length > 0 && (
         <NameStylePanel
@@ -563,13 +575,15 @@ function AddSongForm({
         >
           Cancel
         </Button>
-        <Button
-          type="submit"
-          className="flex-1"
-          disabled={submitting || lookingUp || !!duplicateCheck?.exact}
-        >
-          {submitting ? "Adding song…" : "Add song"}
-        </Button>
+        {lookedUp && (
+          <Button
+            type="submit"
+            className="flex-1"
+            disabled={submitting || lookingUp || !!duplicateCheck?.exact}
+          >
+            {submitting ? "Adding song…" : "Add song"}
+          </Button>
+        )}
       </div>
     </form>
   );

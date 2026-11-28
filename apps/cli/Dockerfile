@@ -3,8 +3,8 @@
 # Build context is the repository root (see the docker:build script), so this
 # image is built with `docker build <repo-root> --file apps/cli/Dockerfile`.
 
-ARG NODE_VERSION=24.19.0-slim
-ARG NPM_VERSION=12.0.2
+ARG NODE_VERSION=26.13.1-slim
+ARG NPM_VERSION=12.2.3
 
 FROM node:${NODE_VERSION} AS base
 ARG NPM_VERSION

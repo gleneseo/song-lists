@@ -1,0 +1,4 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npx --yes npm@12.2.3 ci --include=dev --ignore-scripts"
+}

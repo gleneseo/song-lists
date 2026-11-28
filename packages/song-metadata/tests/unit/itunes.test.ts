@@ -14,6 +14,11 @@ const track = {
 
 const passThrough = { schedule: <T>(task: () => Promise<T>) => task() };
 
+/** The URL a `fetch` call asked for, whichever form of input it was given. */
+function urlOf(input: Parameters<typeof fetch>[0]) {
+  return new URL(input instanceof Request ? input.url : input);
+}
+
 function answering(body: unknown, init?: ResponseInit) {
   return vi.fn<typeof fetch>(() =>
     Promise.resolve(new Response(JSON.stringify(body), init)),
@@ -94,7 +99,7 @@ describe("iTunes lookup", () => {
       albums: Record<string, unknown[]>;
     }) {
       return vi.fn<typeof fetch>((input) => {
-        const url = new URL(input);
+        const url = urlOf(input);
         const term = url.searchParams.get("term");
         const results =
           url.pathname === "/lookup"
@@ -135,7 +140,7 @@ describe("iTunes lookup", () => {
         createItunesLookup({ fetch, limiter: passThrough })(wantedHidden),
       ).resolves.toEqual({ status: "not_found" });
       expect(
-        fetch.mock.calls.some(([url]) => new URL(url).pathname === "/lookup"),
+        fetch.mock.calls.some(([url]) => urlOf(url).pathname === "/lookup"),
       ).toBe(false);
     });
 
@@ -185,7 +190,7 @@ describe("iTunes lookup", () => {
       await createItunesLookup({ fetch, limiter: passThrough })(wantedHidden);
 
       const read = fetch.mock.calls
-        .map(([url]) => new URL(url as URL))
+        .map(([url]) => urlOf(url))
         .filter((url) => url.pathname === "/lookup")
         .map((url) => url.searchParams.get("id"));
 

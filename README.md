@@ -70,23 +70,25 @@ npm start -w @song-lists/cli -- backfill-metadata --report results.csv
 
 Run these from the repository root.
 
-| Script                     | Description                                                                                                      |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `npm run build`            | Clean, check formatting, lint, type-check (`tsc -b`), test with coverage, proof. Requires Docker.                |
-| `npm run build:tsc`        | Type-check every package and app (`tsc -b`).                                                                     |
-| `npm test`                 | Run every test project. Requires Docker.                                                                         |
-| `npm run test:coverage`    | Run every test project with coverage. Requires Docker.                                                           |
-| `npm run test:unit`        | Run the per-package `unit-*` projects only. No Docker required.                                                  |
-| `npm run test:integration` | Run the `integration` project only. Requires Docker.                                                             |
-| `npm run lint`             | Run ESLint across the workspace.                                                                                 |
-| `npm run prettier:check`   | Check formatting.                                                                                                |
-| `npm run prettier:write`   | Apply formatting.                                                                                                |
-| `npm run clean`            | Remove build and coverage output from every workspace.                                                           |
-| `npm run db:generate`      | Generate migrations from the schema (delegates to `@song-lists/db`; needs `DATABASE_URL`).                       |
-| `npm run db:migrate`       | Apply pending migrations to the database at `DATABASE_URL`. Idempotent — already-applied migrations are skipped. |
-| `npm run db:reset`         | **Destructive.** Drop the app schema and re-apply every migration, leaving only migration data. Localhost only.  |
-| `npm run db:docs`          | Regenerate `packages/db/docs/schema.md` from the schema.                                                         |
-| `npm run db:studio`        | Open Drizzle Studio in the browser, on this machine only, for the database at `DATABASE_URL`. It can edit rows.  |
+| Script                     | Description                                                                                                                                          |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run build`            | Clean, check formatting, lint, type-check (`tsc -b`), test with coverage, proof. Requires Docker.                                                    |
+| `npm run build:tsc`        | Type-check every package and app (`tsc -b`).                                                                                                         |
+| `npm test`                 | Run every test project. Requires Docker.                                                                                                             |
+| `npm run test:coverage`    | Run every test project with coverage. Requires Docker.                                                                                               |
+| `npm run test:unit`        | Run the per-package `unit-*` projects only. No Docker required.                                                                                      |
+| `npm run test:integration` | Run the `integration` project only. Requires Docker.                                                                                                 |
+| `npm run lint`             | Run ESLint across the workspace.                                                                                                                     |
+| `npm run prettier:check`   | Check formatting.                                                                                                                                    |
+| `npm run prettier:write`   | Apply formatting.                                                                                                                                    |
+| `npm run clean`            | Remove build and coverage output from every workspace.                                                                                               |
+| `npm run db:generate`      | Generate migrations from the schema (delegates to `@song-lists/db`; needs `DATABASE_URL`).                                                           |
+| `npm run db:migrate`       | Apply pending migrations to the database at `DATABASE_URL`. Idempotent — already-applied migrations are skipped, edits to them included.             |
+| `npm run db:reset`         | **Destructive.** Drop the app schema and re-apply every migration, leaving only migration data. Localhost only.                                      |
+| `npm run db:harden`        | Replace the shared seed password on a deployed database (see [The deployed database](#the-deployed-database)). Not localhost.                        |
+| `npm run db:rebuild`       | **Destructive.** Rebuild a deployed database from the migrations and harden it (see [The deployed database](#the-deployed-database)). Not localhost. |
+| `npm run db:docs`          | Regenerate `packages/db/docs/schema.md` from the schema.                                                                                             |
+| `npm run db:studio`        | Open Drizzle Studio in the browser, on this machine only, for the database at `DATABASE_URL`. It can edit rows.                                      |
 
 Each app owns its own Docker scripts, e.g. `npm run docker:build -w @song-lists/cli`.
 
@@ -133,6 +135,37 @@ This is separate from [Docker Compose](#docker-compose) below — the integratio
 Coverage is configured once at the root of `vitest.config.ts` and is measured **across all projects**, not per project. The 100% threshold is evaluated against the union of what every project exercises in `packages/*/src` and `apps/*/src`, so a line covered only by an integration test counts the same as one covered only by a unit test.
 
 Because of that, only `npm run test:coverage` (and `npm run build`, which calls it) produces meaningful numbers. Running a single project does not collect coverage, since one project's figures would be checked against a threshold that assumes all of them. Note that plain `npm test` does not enforce the threshold either — a green `npm test` is not a guarantee that `npm run build` will pass.
+
+## The deployed database
+
+The deployed app runs on Vercel against a Neon database. Deploys never touch the database: nothing runs migrations there on its own, and since seed data is edited in place in the existing migration files, `db:migrate` wouldn't pick those edits up anyway.
+
+So while the app is being tested, after changing the migrations (seed data included), **rebuild** the deployed database by hand with `npm run db:rebuild`: it drops everything, applies every migration again, and replaces the seed passwords as `db:harden` does. **Every row anyone added on the deployed app since the last rebuild is lost**, and everyone is signed out. Once the testing period ends, stop rebuilding: later schema or seed changes go in new migration files, applied with `db:migrate`.
+
+A rebuild needs three environment variables:
+
+| Variable                 | Meaning                                                                                                                                                                                                                                                                                                          |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`           | The deployed database. `DATABASE_URL_UNPOOLED` is used instead when it is set, as `neon init` and Neon's Vercel integration do, since schema changes are better made over a direct connection.                                                                                                                   |
+| `HARDEN_PASSWORD_SUFFIX` | The secret password suffix, the same one `db:harden` takes (at least 7 characters). Use the same value every time, or the seeded accounts' passwords change.                                                                                                                                                     |
+| `REBUILD_CONFIRM_HOST`   | The database's hostname, e.g. `ep-name-123456.us-east-2.aws.neon.tech`. The rebuild refuses unless it matches the host being rebuilt, so a stray `DATABASE_URL` can't wipe the wrong database. Neon's pooled and direct hostnames both count. Pass it on the command line for each run; don't keep it in `.env`. |
+
+When the root `.env` already points at the deployed database and holds the suffix, only the confirmation needs passing:
+
+```sh
+REBUILD_CONFIRM_HOST="ep-name-123456.us-east-2.aws.neon.tech" npm run db:rebuild
+```
+
+Otherwise pass all three. Setting `DATABASE_URL` in the shell skips loading `.env` entirely, so the suffix has to be passed too:
+
+```sh
+DATABASE_URL="postgres://…neon.tech/neondb?sslmode=require" \
+HARDEN_PASSWORD_SUFFIX="…" \
+REBUILD_CONFIRM_HOST="ep-name-123456.us-east-2.aws.neon.tech" \
+npm run db:rebuild
+```
+
+The live app may show errors for the few seconds a rebuild takes.
 
 ## Docker
 
@@ -195,7 +228,7 @@ Override any of these by setting environment variables in your shell or in a `.e
 
 Data is persisted to `.data/postgres` and `.data/redis` on the host, so it survives container restarts. Delete those directories to reset a service to a clean state.
 
-Once Postgres is up, apply the schema (and its seed data) with `npm run db:migrate`. Drizzle tracks each applied migration's hash in a `drizzle.__drizzle_migrations` table, making it idempotent — re-running it once everything is applied is a no-op, so it's safe to run any time, not just on a fresh database.
+Once Postgres is up, apply the schema (and its seed data) with `npm run db:migrate`. Drizzle records each applied migration in a `drizzle.__drizzle_migrations` table, making it idempotent — re-running it once everything is applied is a no-op, so it's safe to run any time, not just on a fresh database. It only applies migration files newer than the last one it recorded, though, so an edit to a migration that already ran (such as new seed rows) never reaches that database; `npm run db:reset` does.
 
 This is entirely separate from the integration tests: they start their own throwaway Postgres via Testcontainers on a random port (see [Testing](#testing)), migrate it from scratch, and tear it down afterward. Running the test suite never touches — and never refreshes — the docker-compose database that `@song-lists/web-next` and local tooling read from.
 

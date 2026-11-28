@@ -1,7 +1,7 @@
 import { createDb } from "./client.js";
 import { isLocalDatabase } from "./local-database.js";
 import { loadNearestEnv } from "./load-env.js";
-import { runMigrations } from "./migrate.js";
+import { resetDatabase } from "./rebuild.js";
 
 loadNearestEnv(process.cwd());
 
@@ -18,20 +18,14 @@ if (!isLocalDatabase(DATABASE_URL)) {
 }
 
 /**
- * Throws away everything the migrations created -- the app schema and
- * Drizzle's record of which migrations ran -- then applies every migration
- * again. The database is left holding only what the migrations put there, so
- * anything added or changed while testing is gone. Extensions such as
- * pg_trgm are left installed; the migration that needs one re-enables it
- * idempotently.
+ * Resets the local database to exactly what the migrations hold (see
+ * `resetDatabase`), so anything added or changed while testing is gone
  */
 async function main(connectionString: string): Promise<void> {
   const { db, pool } = createDb({ connectionString });
 
   try {
-    await db.execute("DROP SCHEMA IF EXISTS song_lists CASCADE");
-    await db.execute("DROP SCHEMA IF EXISTS drizzle CASCADE");
-    await runMigrations(db);
+    await resetDatabase(db);
     console.log(
       "Database reset: schema dropped and every migration reapplied.",
     );

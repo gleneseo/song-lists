@@ -13,6 +13,7 @@
     "build:tsc": "tsc -b",
     "typecheck:web-next": "npm run typecheck -w @song-lists/web-next",
     "start": "npm run start -w @song-lists/cli",
+    "start:web": "npm run build -w @song-lists/web-next && npm run start -w @song-lists/web-next",
     "db:generate": "npm run db:generate -w @song-lists/db",
     "db:migrate": "npm run db:migrate -w @song-lists/db",
     "db:reset": "npm run db:reset -w @song-lists/db",

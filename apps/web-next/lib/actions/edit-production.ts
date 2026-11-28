@@ -1,9 +1,11 @@
 "use server";
 
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, count, eq, ne, sql } from "drizzle-orm";
 import { schema } from "@song-lists/db";
+import type { DeleteResult } from "@/lib/actions/delete-result";
 import { getAdminUserId } from "@/lib/auth/admin";
 import { db } from "@/lib/queries/client";
+import { productionDeleteBlocker } from "@/lib/productions/delete-blocker";
 import { isValidReleaseYear } from "@/lib/productions/release-year";
 import { normalizeText } from "@/lib/text/normalize";
 
@@ -97,5 +99,56 @@ async function updateProduction(
   }
 }
 
-export { updateProduction };
+/**
+ * Deletes a production no song is linked to any more. Refuses otherwise,
+ * saying how many are left. Admins only.
+ */
+async function deleteProduction(productionId: number): Promise<DeleteResult> {
+  if (!(await getAdminUserId())) {
+    return { status: "error", message: "Only admins can delete productions." };
+  }
+
+  try {
+    return await db.transaction(async (tx) => {
+      const [production] = await tx
+        .select({ id: schema.productions.id })
+        .from(schema.productions)
+        .where(eq(schema.productions.id, productionId))
+        .for("update");
+
+      if (!production) {
+        return {
+          status: "error",
+          message: "That production couldn't be found.",
+        };
+      }
+
+      const [linked] = await tx
+        .select({ value: count() })
+        .from(schema.songProductions)
+        .where(eq(schema.songProductions.productionId, productionId));
+      const blocked = productionDeleteBlocker(linked?.value ?? 0);
+
+      if (blocked) {
+        return { status: "error", message: blocked };
+      }
+
+      await tx
+        .delete(schema.productions)
+        .where(eq(schema.productions.id, productionId));
+
+      return { status: "deleted" };
+    });
+  } catch (error) {
+    return {
+      status: "error",
+      message:
+        error instanceof Error
+          ? error.message
+          : "Failed to delete the production.",
+    };
+  }
+}
+
+export { deleteProduction, updateProduction };
 export type { UpdateProductionInput, UpdateProductionResult };

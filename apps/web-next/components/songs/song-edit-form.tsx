@@ -3,6 +3,7 @@
 import { cn } from "cn";
 import { useEffect, useState, type SubmitEvent } from "react";
 import {
+  deleteSong,
   loadSongForEdit,
   updateSong,
   type UpdateSongInput,
@@ -26,6 +27,7 @@ import {
 import { CreatableCombobox } from "@/components/add-song/creatable-combobox";
 import { ProductionField } from "@/components/add-song/production-field";
 import { SongDetailsFields } from "@/components/songs/song-details-fields";
+import { DeleteSection } from "@/components/delete-section";
 import { ENTITY_HEADING_ID } from "@/components/entity-heading";
 import {
   detailsToSave,
@@ -64,10 +66,12 @@ function LoadedForm({
   data,
   onCancel,
   onSaved,
+  onDeleted,
 }: {
   data: SongEditData;
   onCancel: () => void;
   onSaved: () => void;
+  onDeleted: () => void;
 }) {
   const [title, setTitle] = useState(data.title);
   const [bio, setBio] = useState(data.bio);
@@ -402,6 +406,16 @@ function LoadedForm({
         />
       </FormSection>
 
+      <DeleteSection
+        title="Delete song"
+        description="This deletes the song, its notes and album details, and takes it off every list. Songs it covers, or that cover it, stay. So do its artists and productions."
+        disabled={saving}
+        deleteIt={() => deleteSong(data.songId)}
+        onDeleted={onDeleted}
+        onPendingChange={setSaving}
+        fallbackError="Failed to delete the song."
+      />
+
       <div className="flex justify-end gap-2 border-t border-border pt-4">
         <Button
           type="button"
@@ -428,10 +442,13 @@ function SongEditForm({
   songId,
   onCancel,
   onSaved,
+  onDeleted,
 }: {
   songId: number;
   onCancel: () => void;
   onSaved: () => void;
+  /** Once the song is deleted, since there's nothing left to show. */
+  onDeleted: () => void;
 }) {
   const [state, setState] = useState<
     | { status: "loading" }
@@ -469,7 +486,12 @@ function SongEditForm({
 
   if (state.status === "ready") {
     return (
-      <LoadedForm data={state.data} onCancel={onCancel} onSaved={onSaved} />
+      <LoadedForm
+        data={state.data}
+        onCancel={onCancel}
+        onSaved={onSaved}
+        onDeleted={onDeleted}
+      />
     );
   }
 

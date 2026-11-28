@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditButton } from "@/components/edit-button";
+import { useLeaveDeleted } from "@/components/use-leave-deleted";
 import { ProductionDetailsView } from "@/components/productions/production-details-view";
 import { ProductionEditForm } from "@/components/productions/production-edit-form";
 import type { ProductionDetails } from "@/lib/productions/production-details";
@@ -25,6 +26,7 @@ function ProductionDetailsPanel({
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const leaveDeleted = useLeaveDeleted();
 
   if (editing && productionTypes) {
     return (
@@ -36,11 +38,13 @@ function ProductionDetailsPanel({
           typeId: details.typeId,
         }}
         productionTypes={productionTypes}
+        songCount={details.songs.length}
         onCancel={() => setEditing(false)}
         onSaved={() => {
           setEditing(false);
           router.refresh();
         }}
+        onDeleted={leaveDeleted}
       />
     );
   }

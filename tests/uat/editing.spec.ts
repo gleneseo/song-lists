@@ -654,6 +654,138 @@ test.describe("an admin editing an artist or a production", () => {
   });
 });
 
+test.describe("an admin deleting a song, an artist, or a production", () => {
+  test("deletes a song from its modal, which closes onto a list without it", async ({
+    as,
+  }) => {
+    const page = await as("admin");
+    const song = await arrangeSong({ notes: ["Soon gone."] });
+    await openSong(page, song);
+    await dialog(page).getByRole("button", { name: "Edit" }).click();
+
+    await dialog(page)
+      .getByRole("button", { name: "Delete", exact: true })
+      .click();
+    await dialog(page).getByRole("button", { name: "Confirm delete" }).click();
+
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/lists\/1\?q=/);
+    await expect(
+      page.getByRole("link", { name: song.title, exact: true }),
+    ).toHaveCount(0);
+    await page.goto(`/song/${String(song.id)}`);
+    await expect(
+      page.getByText(/could not be found|404/i).first(),
+    ).toBeVisible();
+  });
+
+  test("deletes a song from its own page, and lands on the dashboard", async ({
+    as,
+  }) => {
+    const page = await as("admin");
+    const song = await arrangeSong();
+    await page.goto(`/song/${String(song.id)}`);
+    await page.getByRole("button", { name: "Edit" }).click();
+
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Confirm delete" }).click();
+
+    await expect(page).toHaveURL(/\/dashboard$/);
+  });
+
+  test("cancelling the delete keeps the song", async ({ as }) => {
+    const page = await as("admin");
+    const song = await arrangeSong();
+    await openSong(page, song);
+    await dialog(page).getByRole("button", { name: "Edit" }).click();
+
+    await dialog(page)
+      .getByRole("button", { name: "Delete", exact: true })
+      .click();
+    await dialog(page).getByRole("button", { name: "Cancel delete" }).click();
+    await dialog(page)
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+
+    await expect(
+      dialog(page).getByRole("heading", { name: song.title, level: 2 }),
+    ).toBeVisible();
+  });
+
+  test("won't delete an artist who still has songs, but will once they're gone", async ({
+    as,
+  }) => {
+    const page = await as("admin");
+    const song = await arrangeSong();
+    await page.goto(`/artist/${String(song.artistId)}`);
+    await page.getByRole("button", { name: "Edit" }).click();
+
+    await expect(
+      page.getByText(
+        "This artist still has 1 song. Delete them, or give them another artist, first.",
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Delete", exact: true }),
+    ).toHaveCount(0);
+
+    await withDatabase(async (pool) => {
+      await pool.query("delete from song_lists.list_songs where song_id = $1", [
+        song.id,
+      ]);
+      await pool.query("delete from song_lists.songs where id = $1", [song.id]);
+    });
+    await page.reload();
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Confirm delete" }).click();
+
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.goto(`/artist/${String(song.artistId)}`);
+    await expect(
+      page.getByRole("heading", { name: song.artist, level: 1 }),
+    ).toHaveCount(0);
+  });
+
+  test("won't delete a production songs are linked to, but deletes an empty one", async ({
+    as,
+  }) => {
+    const page = await as("admin");
+    await page.goto("/production/1");
+    await page.getByRole("button", { name: "Edit" }).click();
+    await expect(
+      page.getByText(/^This production is still linked to \d+ songs?\./),
+    ).toBeVisible();
+
+    const name = `Zz Uat Empty Film ${String(Date.now())}`;
+    const id = await withDatabase(async (pool) => {
+      const { rows } = await pool.query<{ id: number }>(
+        `insert into song_lists.productions (name, release_year, type_id, created_by, updated_by)
+         select $1, 1980, t.id, u.id, u.id from song_lists.production_types t, song_lists.users u
+         where t.name = 'Film' and u.name = 'Al' returning id`,
+        [name],
+      );
+      return rows[0]?.id ?? 0;
+    });
+    await page.goto(`/production/${String(id)}`);
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Confirm delete" }).click();
+
+    await expect(page).toHaveURL(/\/dashboard$/);
+    const left = await withDatabase(
+      async (pool) =>
+        (
+          await pool.query(
+            "select 1 from song_lists.productions where id = $1",
+            [id],
+          )
+        ).rowCount,
+    );
+    expect(left).toBe(0);
+  });
+});
+
 test.describe("an admin editing a song's album details", () => {
   const albumField = (page: Page) =>
     dialog(page).getByRole("textbox", { name: "Album", exact: true });

@@ -1,7 +1,12 @@
 "use client";
 
 import { useState, type SubmitEvent } from "react";
-import { updateProduction } from "@/lib/actions/edit-production";
+import {
+  deleteProduction,
+  updateProduction,
+} from "@/lib/actions/edit-production";
+import { productionDeleteBlocker } from "@/lib/productions/delete-blocker";
+import { DeleteSection } from "@/components/delete-section";
 import type { ProductionTypeOption } from "@/lib/queries/productions";
 import { isValidReleaseYear } from "@/lib/productions/release-year";
 import { ENTITY_HEADING_ID } from "@/components/entity-heading";
@@ -16,19 +21,28 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-/** The admin form for a production's own fields: name, release year, and type. */
+/**
+ * The admin form for a production's own fields -- name, release year, and
+ * type -- and for deleting one no song is linked to any more.
+ */
 function ProductionEditForm({
   productionId,
   initial,
   productionTypes,
+  songCount,
   onCancel,
   onSaved,
+  onDeleted,
 }: {
   productionId: number;
   initial: { name: string; releaseYear: number; typeId: number };
   productionTypes: ProductionTypeOption[];
+  /** How many songs are linked to the production, as the page shows them. */
+  songCount: number;
   onCancel: () => void;
   onSaved: () => void;
+  /** Once the production is deleted, since there's nothing left to show. */
+  onDeleted: () => void;
 }) {
   const [name, setName] = useState(initial.name);
   const [releaseYear, setReleaseYear] = useState(String(initial.releaseYear));
@@ -150,6 +164,17 @@ function ProductionEditForm({
           </Select>
         </div>
       </div>
+
+      <DeleteSection
+        title="Delete production"
+        description="No song is linked to this production any more."
+        blockedReason={productionDeleteBlocker(songCount)}
+        disabled={saving}
+        deleteIt={() => deleteProduction(productionId)}
+        onDeleted={onDeleted}
+        onPendingChange={setSaving}
+        fallbackError="Failed to delete the production."
+      />
 
       <div className="flex justify-end gap-2 border-t border-border pt-4">
         <Button

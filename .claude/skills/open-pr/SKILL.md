@@ -1,6 +1,7 @@
 ---
 name: open-pr
 description: Commit outstanding changes onto a feature branch and open a pull request using this org's PR template, including the complete output of `npm run proof`. Use when the user asks to "open a PR", "ship this", "create a pull request", "commit and PR", or runs `/open-pr`.
+model: sonnet
 ---
 
 # /open-pr — commit, branch, and open a pull request

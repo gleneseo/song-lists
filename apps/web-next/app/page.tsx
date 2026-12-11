@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -5,6 +6,8 @@ import { ListMusic, Search, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getSession } from "@/lib/auth/auth";
 import { signUpAllowed } from "@/lib/auth/sign-up";
+import { APP_TITLE } from "@/lib/config/app-title";
+import { BRAND_IMAGE } from "@/lib/config/brand-image";
 
 /** Signed-in visitors have no use for the sales pitch -- send them to their dashboard. */
 async function RedirectIfSignedIn() {
@@ -26,6 +29,19 @@ export default function Page() {
         <RedirectIfSignedIn />
       </Suspense>
       <section className="mx-auto max-w-3xl px-4 py-24 text-center">
+        {BRAND_IMAGE && (
+          // The width and height only hint at the shape before it loads; the
+          // image keeps its own proportions, at most the width of the text.
+          <Image
+            src={BRAND_IMAGE}
+            alt={APP_TITLE}
+            width={640}
+            height={640}
+            loading="eager"
+            sizes="(min-width: 640px) 576px, 100vw"
+            className="mx-auto mb-10 h-auto w-full max-w-xl rounded-lg"
+          />
+        )}
         <h1 className="mb-6 text-5xl font-bold">
           Browse and build song lists together.
         </h1>

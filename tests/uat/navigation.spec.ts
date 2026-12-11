@@ -75,6 +75,21 @@ test.describe("the top bar", () => {
     await expect(page.locator("nav").getByText("Song Lists")).toBeVisible();
   });
 
+  test("the brand graphic shows beside the app's name in the top bar", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const brand = page
+      .getByRole("link", { name: "Song Lists" })
+      .locator('img[src*="gspotdjs"]');
+    await expect(brand).toBeVisible();
+    await expect(brand).toHaveJSProperty("complete", true);
+    expect(
+      await brand.evaluate((img: HTMLImageElement) => img.naturalWidth),
+    ).toBeGreaterThan(0);
+  });
+
   test("each page's tab names the page, then the app", async ({ as }) => {
     const page = await as("user");
 

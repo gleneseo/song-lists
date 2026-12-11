@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ListMusic } from "lucide-react";
@@ -17,6 +18,7 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { useSession } from "@/lib/auth/auth-client";
 import { signUpAllowed } from "@/lib/auth/sign-up";
 import { APP_TITLE } from "@/lib/config/app-title";
+import { BRAND_IMAGE } from "@/lib/config/brand-image";
 
 /**
  * `listsMenu` is the server-rendered "Lists" hover menu; it's passed in as a
@@ -39,8 +41,19 @@ function Navbar({
           aria-label={APP_TITLE}
           className="flex shrink-0 items-center gap-2 text-lg font-semibold"
         >
-          <ListMusic className="size-5" />
-          {/* On a phone the links need the room; the icon still says whose it is. */}
+          {BRAND_IMAGE ? (
+            // The link is already named for the app, so the picture says nothing more.
+            <Image
+              src={BRAND_IMAGE}
+              alt=""
+              width={40}
+              height={40}
+              className="size-10 rounded-md object-cover"
+            />
+          ) : (
+            <ListMusic className="size-5" />
+          )}
+          {/* On a phone the links need the room; the icon or image still says whose it is. */}
           <span className="hidden sm:inline">{APP_TITLE}</span>
         </Link>
         <div className="flex min-w-0 items-center gap-1 sm:gap-2">

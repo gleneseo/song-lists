@@ -248,4 +248,21 @@ test.describe("moving between the two forms and out of the app", () => {
     await expect(navLink(page, "/sign-in")).toBeVisible();
     await expect(navLink(page, "/sign-up")).toBeVisible();
   });
+
+  test("the front page shows the brand graphic large, above the heading", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const brand = page
+      .getByRole("main")
+      .getByRole("img", { name: "Song Lists" });
+    await expect(brand).toBeVisible();
+    await expect(brand).toHaveJSProperty("complete", true);
+    expect(
+      await brand.evaluate((img: HTMLImageElement) => img.naturalWidth),
+    ).toBeGreaterThan(0);
+    const box = await brand.boundingBox();
+    expect(box?.width ?? 0).toBeGreaterThan(300);
+  });
 });

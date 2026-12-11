@@ -86,6 +86,9 @@ async function globalSetup(): Promise<() => Promise<void>> {
     // Blank, so the app has its default name whatever the repo's .env files
     // (a developer's own .env.local, say) set it to; the tests look for it.
     NEXT_PUBLIC_APP_TITLE: "",
+    // Set, whatever the repo's .env files say, so the tests can find the brand
+    // graphic on the front page and in the top bar.
+    NEXT_PUBLIC_BRAND_IMAGE: "/brand/gspotdjs.jpg",
     NEXT_DIST_DIR: ".next-uat",
     NEXT_TELEMETRY_DISABLED: "1",
     PORT: String(PORT),
